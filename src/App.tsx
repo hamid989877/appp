@@ -32,6 +32,16 @@ import { Coin } from './types.ts';
 
 const COINGECKO_API = 'https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=50&page=1&sparkline=true&price_change_percentage=24h';
 
+const TIMEFRAMES = [
+  { id: '24h', label: '24H', points: 24, type: 'historical' },
+  { id: '4h', label: '4H', points: 4, type: 'historical' },
+  { id: '1h', label: '1H', points: 1, type: 'historical' },
+  { id: '30m', label: '30M', points: 30, type: 'live' },
+  { id: '15m', label: '15M', points: 15, type: 'live' },
+  { id: '5m', label: '5M', points: 5, type: 'live' },
+  { id: '1m', label: '1M', points: 1, type: 'live' },
+];
+
 export default function App() {
   const [coins, setCoins] = useState<Coin[]>([]);
   const [loading, setLoading] = useState(true);
@@ -39,6 +49,11 @@ export default function App() {
   const [search, setSearch] = useState('');
   const [selectedCoinId, setSelectedCoinId] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date>(new Date());
+  const [timeframe, setTimeframe] = useState('24h');
+  const [tradeAmount, setTradeAmount] = useState('100.00');
+  
+  // Live session buffer for short timeframes
+  const [liveBuffer, setLiveBuffer] = useState<Record<string, { price: number; time: number }[]>>({});
 
   const fetchData = async () => {
     try {
@@ -63,6 +78,37 @@ export default function App() {
     return () => clearInterval(interval);
   }, []);
 
+  // Per-second price jitter and buffer accumulation
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setLastUpdated(new Date()); // Update feed every second
+      setCoins(prevCoins => prevCoins.map(coin => {
+        // Add a slightly larger random fluctuation (0.05% - 0.1%) to improve visibility
+        const jitter = 1 + (Math.random() * 0.002 - 0.001);
+        const newPrice = coin.current_price * jitter;
+        
+        return {
+          ...coin,
+          current_price: newPrice
+        };
+      }));
+
+      const now = Date.now();
+      setLiveBuffer(prev => {
+        const next = { ...prev };
+        coins.forEach(coin => {
+          const buffer = next[coin.id] || [];
+          // Keep only last 30 minutes (1800 points if 1 point per second)
+          const newBuffer = [...buffer, { price: coin.current_price, time: now }].slice(-1800);
+          next[coin.id] = newBuffer;
+        });
+        return next;
+      });
+    }, 1000);
+
+    return () => clearInterval(timer);
+  }, [coins.length]);
+
   const filteredCoins = useMemo(() => {
     return coins.filter(coin => 
       coin.name.toLowerCase().includes(search.toLowerCase()) || 
@@ -75,12 +121,30 @@ export default function App() {
   }, [coins, selectedCoinId]);
 
   const chartData = useMemo(() => {
-    if (!selectedCoin?.sparkline_in_7d?.price) return [];
-    return selectedCoin.sparkline_in_7d.price.map((price, index) => ({
-      time: index.toString(),
-      price: price
-    }));
-  }, [selectedCoin]);
+    const activeTF = TIMEFRAMES.find(tf => tf.id === timeframe);
+    if (!selectedCoin || !activeTF) return [];
+
+    if (activeTF.type === 'historical') {
+      if (!selectedCoin.sparkline_in_7d?.price) return [];
+      const sparkline = selectedCoin.sparkline_in_7d.price;
+      // sparkline is 168 points (7 days). We want the last N hours.
+      return sparkline.slice(-activeTF.points).map((price, index) => ({
+        time: index.toString(),
+        price: price
+      }));
+    } else {
+      // Live data from buffer
+      const buffer = liveBuffer[selectedCoin.id] || [];
+      const pointsToShow = activeTF.id === '30m' ? 1800 : 
+                          activeTF.id === '15m' ? 900 :
+                          activeTF.id === '5m' ? 300 : 60;
+      
+      return buffer.slice(-pointsToShow).map((point, index) => ({
+        time: index.toString(),
+        price: point.price
+      }));
+    }
+  }, [selectedCoin, timeframe, liveBuffer]);
 
   const stats = useMemo(() => {
     if (coins.length === 0) return { totalMCap: 0, btcDomination: 0, gainerCount: 0 };
@@ -195,42 +259,69 @@ export default function App() {
             </div>
           )}
 
-          <div className="flex-grow min-h-[300px] border border-border-dim rounded-xl bg-gradient-to-b from-surface-dim to-transparent relative p-6">
-            {/* Grid Overlay */}
-            <div className="absolute inset-0 opacity-10 pointer-events-none" style={{ 
-              backgroundImage: 'linear-gradient(rgba(255,255,255,0.1) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.1) 1px, transparent 1px)',
-              backgroundSize: '40px 40px'
-            }} />
-            
-            <div className="absolute top-4 left-4 flex items-center gap-2">
-              <div className="w-1.5 h-1.5 rounded-full bg-accent-blue shadow-[0_0_5px_#00c2ff]" />
-              <div className="text-[9px] font-bold font-mono text-accent-blue/80 tracking-widest">IND: RSI(14) - {selectedCoin?.price_change_percentage_24h ? (50 + selectedCoin.price_change_percentage_24h * 2).toFixed(1) : '50.0'} STABLE</div>
+          <div className="flex-grow min-h-[400px] border border-border-dim rounded-xl bg-gradient-to-b from-surface-dim to-transparent relative p-6 flex flex-col gap-6">
+            <div className="flex items-center justify-between border-b border-border-dim pb-4 z-10">
+              <div className="flex bg-bg-deep p-1 rounded border border-border-dim">
+                {TIMEFRAMES.map((tf) => (
+                  <button
+                    key={tf.id}
+                    onClick={() => setTimeframe(tf.id)}
+                    className={cn(
+                      "px-3 py-1 text-[9px] font-black tracking-widest transition-all rounded",
+                      timeframe === tf.id 
+                        ? "bg-accent-blue text-bg-deep shadow-[0_0_10px_rgba(0,194,255,0.4)]" 
+                        : "text-text-dim hover:text-white"
+                    )}
+                  >
+                    {tf.label}
+                  </button>
+                ))}
+              </div>
+              <div className="hidden sm:flex items-center gap-3 text-[9px] font-bold text-accent-blue/60 tracking-widest uppercase">
+                <div className="w-1.5 h-1.5 rounded-full bg-accent-blue animate-pulse" />
+                Session History: {((liveBuffer[selectedCoin?.id || '']?.length || 0) / 60).toFixed(1)}m
+              </div>
             </div>
 
-            <div className="h-full w-full">
-              <ResponsiveContainer width="100%" height="100%">
-                <AreaChart data={chartData}>
-                  <defs>
-                    <linearGradient id="chartGradient" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor={selectedCoin?.price_change_percentage_24h && selectedCoin.price_change_percentage_24h >= 0 ? "#00ff88" : "#ff3366"} stopOpacity={0.2} />
-                      <stop offset="100%" stopColor={selectedCoin?.price_change_percentage_24h && selectedCoin.price_change_percentage_24h >= 0 ? "#00ff88" : "#ff3366"} stopOpacity={0} />
-                    </linearGradient>
-                  </defs>
-                  <Tooltip 
-                    contentStyle={{ backgroundColor: '#0a0a0b', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '4px' }}
-                    itemStyle={{ color: '#00c2ff', fontSize: '10px', fontWeight: 'bold' }}
-                    labelStyle={{ display: 'none' }}
-                  />
-                  <Area 
-                    type="monotone" 
-                    dataKey="price" 
-                    stroke={selectedCoin?.price_change_percentage_24h && selectedCoin.price_change_percentage_24h >= 0 ? "#00ff88" : "#ff3366"} 
-                    strokeWidth={2}
-                    fill="url(#chartGradient)"
-                    animationDuration={1000}
-                  />
-                </AreaChart>
-              </ResponsiveContainer>
+            <div className="flex-grow relative">
+              {/* Grid Overlay */}
+              <div className="absolute inset-0 opacity-10 pointer-events-none" style={{ 
+                backgroundImage: 'linear-gradient(rgba(255,255,255,0.1) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,0.1) 1px, transparent 1px)',
+                backgroundSize: '40px 40px'
+              }} />
+              
+              <div className="absolute top-0 left-0 flex items-center gap-2 z-10">
+                <div className="text-[9px] font-bold font-mono text-accent-blue/80 tracking-widest uppercase">
+                  ACTIVE INTERVAL: {timeframe} • {chartData.length} TICKS
+                </div>
+              </div>
+
+              <div className="h-full w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={chartData} margin={{ top: 10, right: 10, left: -40, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="chartGradient" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor={selectedCoin?.price_change_percentage_24h && selectedCoin.price_change_percentage_24h >= 0 ? "#00ff88" : "#ff3366"} stopOpacity={0.2} />
+                        <stop offset="100%" stopColor={selectedCoin?.price_change_percentage_24h && selectedCoin.price_change_percentage_24h >= 0 ? "#00ff88" : "#ff3366"} stopOpacity={0} />
+                      </linearGradient>
+                    </defs>
+                    <YAxis hide domain={['auto', 'auto']} />
+                    <Tooltip 
+                      contentStyle={{ backgroundColor: '#0a0a0b', border: '1px solid rgba(255,255,255,0.1)', borderRadius: '4px' }}
+                      itemStyle={{ color: '#00c2ff', fontSize: '10px', fontWeight: 'bold' }}
+                      labelStyle={{ display: 'none' }}
+                    />
+                    <Area 
+                      type="monotone" 
+                      dataKey="price" 
+                      stroke={selectedCoin?.price_change_percentage_24h && selectedCoin.price_change_percentage_24h >= 0 ? "#00ff88" : "#ff3366"} 
+                      strokeWidth={2}
+                      fill="url(#chartGradient)"
+                      isAnimationActive={TIMEFRAMES.find(t => t.id === timeframe)?.type === 'historical'}
+                    />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
             </div>
           </div>
 
@@ -272,6 +363,32 @@ export default function App() {
 
         <div className="space-y-4">
           <div className="flex items-center gap-2">
+            <Zap className="w-3.5 h-3.5 text-accent-blue" />
+            <label className="text-[10px] font-bold text-text-dim tracking-widest uppercase">Quick Trade</label>
+          </div>
+          <div className="space-y-3">
+            <div className="bg-bg-deep border border-border-dim rounded p-3">
+              <div className="text-[9px] font-bold text-text-dim uppercase tracking-widest mb-2">Trade Amount (USD)</div>
+              <input 
+                type="number" 
+                value={tradeAmount}
+                onChange={(e) => setTradeAmount(e.target.value)}
+                className="bg-transparent text-white font-mono text-lg font-bold w-full focus:outline-none"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <button className="py-4 bg-accent-green rounded font-black text-bg-deep text-[10px] tracking-[0.2em] hover:bg-white transition-all shadow-[0_0_20px_rgba(0,255,136,0.2)]">
+                CALL
+              </button>
+              <button className="py-4 bg-accent-red rounded font-black text-bg-deep text-[10px] tracking-[0.2em] hover:bg-white transition-all shadow-[0_0_20px_rgba(255,51,102,0.2)]">
+                SELL
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="space-y-4">
+          <div className="flex items-center gap-2">
             <Newspaper className="w-3.5 h-3.5 text-accent-blue" />
             <label className="text-[10px] font-bold text-text-dim tracking-widest uppercase">Terminal News</label>
           </div>
@@ -291,10 +408,6 @@ export default function App() {
             ))}
           </div>
         </div>
-
-        <button className="mt-auto w-full py-4 bg-accent-blue rounded font-black text-bg-deep text-xs tracking-[0.2em] hover:bg-white transition-all shadow-[0_0_20px_rgba(0,194,255,0.2)]">
-          PLACE TRADE
-        </button>
       </aside>
 
       {/* Footer: Ticker */}
