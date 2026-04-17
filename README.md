@@ -1,11 +1,34 @@
-<div align="center">
+# 🚀 CryptoPulse Terminal
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+A high-performance, immersive cryptocurrency tracking terminal built with React 19, Tailwind CSS, and Recharts.
 
-  <h1>Built with AI Studio</h2>
+## ✨ Features
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+- **Real-time Market Feed**: Live data synchronization every 60 seconds via public market APIs.
+- **Immersive UI**: A professional trading terminal aesthetic with glassmorphism, glowing neon accents, and a reactive grid layout.
+- **Interactive Technical Charts**: High-fidelity Area Charts for visualizing 7-day price trends and volatility.
+- **Market Intelligence**: Global stats including total Market Cap, BTC Dominance, and market-wide gainers/losers.
+- **Dynamic Ticker**: A seamless scrolling marquee footer showing live pricing for major global assets.
+- **Technical Indicators**: Simulated RSI indicators and real-time market depth spreads.
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+## 🛠️ Built With
 
-</div>
+- **React 19**: Modern functional components and hooks.
+- **Tailwind CSS**: Utility-first styling with custom theme configurations.
+- **Motion/React**: Fluid animations and interactive transitions.
+- **Recharts**: Performance-optimized data visualization.
+- **Lucide React**: High-quality technical iconography.
+
+## 🚀 Getting Started
+
+1. **Clone the repository**
+2. **Install dependencies**: `npm install`
+3. **Start the development server**: `npm run dev`
+4. **Build for production**: `npm run build`
+
+## 📡 Data Source
+
+Market data is powered by the CoinGecko public API.
+
+---
+*Built with ❤️ in Google AI Studio*

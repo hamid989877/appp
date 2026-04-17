@@ -1,0 +1,44 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap');
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-bg-deep: #05070a;
+  --color-surface-dim: rgba(20, 24, 33, 0.8);
+  --color-accent-blue: #00c2ff;
+  --color-accent-green: #00ff88;
+  --color-accent-red: #ff3366;
+  --color-text-dim: #8492a6;
+  --color-border-dim: rgba(255, 255, 255, 0.1);
+
+  --bg-main: #05070a;
+  --bg-card: rgba(20, 24, 33, 0.8);
+  --border-dim: rgba(255, 255, 255, 0.1);
+  --text-dim: #8492a6;
+}
+
+@layer base {
+  body {
+    @apply bg-[var(--bg-main)] text-[#e0e6ed] font-sans antialiased overflow-hidden selection:bg-accent-blue/30;
+  }
+}
+
+@layer components {
+  .dashboard-card {
+    @apply bg-[var(--bg-card)] border border-[var(--border-dim)] rounded-lg overflow-hidden backdrop-blur-md;
+  }
+
+  .data-cell {
+    @apply font-mono text-sm tracking-tight;
+  }
+
+  .immersive-grid {
+    @apply grid gap-px bg-[var(--border-dim)];
+  }
+
+  .grid-pane {
+    @apply bg-[var(--bg-main)] overflow-hidden;
+  }
+}
